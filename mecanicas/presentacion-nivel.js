@@ -83,7 +83,7 @@
   marco.appendChild(aviso);
 
   function movimientoReducido() {
-    if (typeof Juego.ajustes.movimientoReducido === "boolean") return Juego.ajustes.movimientoReducido;
+    if (typeof Juego.ajustes.reducirMovimiento === "boolean") return Juego.ajustes.reducirMovimiento;
     return window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
   }
 

@@ -19,7 +19,7 @@
   // ¿Hay que reducir el movimiento? Mira primero el ajuste del juego (si
   // existe) y, si no, la preferencia del sistema.
   function movimientoReducido(J) {
-    if (typeof J.ajustes.movimientoReducido === "boolean") return J.ajustes.movimientoReducido;
+    if (typeof J.ajustes.reducirMovimiento === "boolean") return J.ajustes.reducirMovimiento;
     return window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
   }
 
