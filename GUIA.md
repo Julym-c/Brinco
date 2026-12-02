@@ -37,7 +37,36 @@ Cada letra del mapa es una casilla de 32 × 32 píxeles. La jugadora salta unas
 | `C` | Bandera de control: si te caes, vuelves aquí |
 | `G` | Meta |
 | `T` | Trampolín (mecánica de ejemplo) |
+| `E` | Enemigo que patrulla: tocarlo de lado quita una vida; saltarle encima lo quita |
+| `M` | Plataforma móvil: ocupa 3 casillas y recorre 4 a la derecha (déjalas con aire) |
+| `i` | Cartel: al acercarte enseña un texto (ver «Carteles con texto») |
 | `.` | Aire |
+
+## Carteles con texto
+
+Pon una `i` en el mapa donde quieras un cartel, y escribe los textos en la
+lista `carteles` del nivel, **en el orden en que salen en el mapa de izquierda a
+derecha** (el primero de la lista es el cartel de más a la izquierda).
+
+```js
+Juego.registrarNivel({
+  nombre: "Mi nivel",
+  carteles: [
+    "Salta con {saltar}.",       // el cartel de más a la izquierda
+    "Cuidado con los pinchos.",  // el siguiente
+  ],
+  mapa: [
+    "..@..i.......i......G..",
+    "#######################",
+  ],
+});
+```
+
+- Al acercarse la jugadora, el texto sale en un recuadro grande arriba (o abajo,
+  si arriba la taparía) y se lee al lector de pantalla.
+- `{izquierda}`, `{derecha}` y `{saltar}` se cambian por las teclas que tenga
+  elegidas la jugadora en Opciones.
+- Textos cortos: una o dos frases.
 
 ## Una mecánica nueva (una letra nueva)
 
