@@ -8,6 +8,8 @@
  *   G  meta
  *
  * Además, el mapa entiende:  #  suelo   =  plataforma   @  inicio   .  aire
+ *
+ * Si Juego.ajustes.reducirMovimiento está activo, se dibujan quietos.
  */
 
 // o · Moneda
@@ -20,9 +22,11 @@ Juego.registrarElemento("o", {
     J.particulas(moneda.x + 8, moneda.y + 10, "#FFD23F", 10);
     J.emitir("moneda", moneda);
   },
-  dibujar(ctx, moneda, t) {
-    const giro = Math.abs(Math.cos(t * 4 + moneda.x));
-    ctx.translate(moneda.x + 8, moneda.y + 10 + Math.sin(t * 3 + moneda.x) * 2);
+  dibujar(ctx, moneda, t, J) {
+    const quieta = J.ajustes.reducirMovimiento;
+    const giro = quieta ? 1 : Math.abs(Math.cos(t * 4 + moneda.x));
+    const flota = quieta ? 0 : Math.sin(t * 3 + moneda.x) * 2;
+    ctx.translate(moneda.x + 8, moneda.y + 10 + flota);
     ctx.fillStyle = "#FFD23F";
     ctx.beginPath();
     ctx.ellipse(0, 0, 8 * giro + 1, 10, 0, 0, Math.PI * 2);
@@ -62,13 +66,14 @@ Juego.registrarElemento("C", {
     J.sonido("moneda");
     J.particulas(bandera.x + 7, bandera.y + 10, "#5BC04A", 14);
   },
-  dibujar(ctx, b, t) {
+  dibujar(ctx, b, t, J) {
+    const ondea = J.ajustes.reducirMovimiento ? 0 : Math.sin(t * 5) * 2;
     ctx.fillStyle = "#555";
     ctx.fillRect(b.x, b.y, 4, 64);
     ctx.fillStyle = b.activa ? "#5BC04A" : "#BBBBBB";
     ctx.beginPath();
     ctx.moveTo(b.x + 4, b.y + 2);
-    ctx.lineTo(b.x + 26, b.y + 10 + Math.sin(t * 5) * 2);
+    ctx.lineTo(b.x + 26, b.y + 10 + ondea);
     ctx.lineTo(b.x + 4, b.y + 20);
     ctx.fill();
   },
@@ -81,13 +86,14 @@ Juego.registrarElemento("G", {
     J.particulas(meta.x + 12, meta.y + 20, "#FFD23F", 40);
     J.ganar();
   },
-  dibujar(ctx, m, t) {
+  dibujar(ctx, m, t, J) {
+    const quieta = J.ajustes.reducirMovimiento;
     ctx.fillStyle = "#333";
     ctx.fillRect(m.x + 10, m.y, 5, 96);
     for (let fila = 0; fila < 3; fila++) {
       for (let col = 0; col < 4; col++) {
         ctx.fillStyle = (fila + col) % 2 ? "#FFFFFF" : "#222222";
-        const ola = Math.sin(t * 6 + col) * 2;
+        const ola = quieta ? 0 : Math.sin(t * 6 + col) * 2;
         ctx.fillRect(m.x + 15 + col * 8, m.y + 4 + fila * 8 + ola, 8, 8);
       }
     }

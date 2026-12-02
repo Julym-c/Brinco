@@ -73,11 +73,16 @@ Juego.registrarElemento("M", {
 | Terminar el nivel | `Juego.ganar()` |
 | Sumar monedas | `Juego.sumarMonedas(n)` |
 | Sonido | `Juego.sonido("salto" \| "moneda" \| "muerte" \| "meta" \| "rebote" \| "golpe")` |
+| Sonido con subtítulo propio | `Juego.sonido("golpe", "¡Crac! (rama rota)")` |
+| Avisar al lector de pantalla | `Juego.anunciar("Has cogido la llave")` |
+| ¿Hay que moverse menos? | `Juego.ajustes.reducirMovimiento` (`true` o `false`) |
+| ¿Está pulsada una acción? | `Juego.pulsa("izquierda" \| "derecha" \| "saltar")` |
+| Vidas que quedan | `Juego.vidas` (`Infinity` si son sin límite) |
 | Partículas | `Juego.particulas(x, y, "#color", cantidad)` |
 | ¿Se tocan dos cajas? | `Juego.chocan(a, b)` |
 | Qué letra hay en una casilla | `Juego.casilla(columna, fila)` |
 | La jugadora | `Juego.jugadora` → `x`, `y`, `w`, `h`, `vx`, `vy`, `enSuelo`, `mira` (1 o -1) |
-| Las teclas pulsadas | `Juego.teclas.KeyE`, `Juego.teclas.ShiftLeft`… |
+| Las teclas pulsadas | `Juego.teclas.KeyE`, `Juego.teclas.ShiftLeft`… (para moverse y saltar, mejor `Juego.pulsa`) |
 | Todas las cosas del nivel | `Juego.cosas` |
 
 ## Ajustes (cambian cómo se siente el juego)
@@ -100,8 +105,41 @@ Juego.al("aterrizar", (jugadora) => {});
 Juego.al("moneda", (moneda) => {});
 Juego.al("muerte", (jugadora) => {});
 Juego.al("meta", (nivel) => {});
+Juego.al("sinVidas", (nivel) => {}); // se acabaron las vidas (solo con vidas limitadas)
 Juego.al("fotograma", (dt) => {}); // cada fotograma mientras se juega
 ```
+
+## Accesibilidad: lo que tiene que respetar vuestra mecánica
+
+La jugadora puede cambiar estas cosas en el menú **Opciones** (desde el título o
+la pausa). Se guardan en el navegador. Vuestro código **las consulta, pero no
+las cambia**:
+
+| Opción | Dónde se lee | Qué hacer en vuestra mecánica |
+|---|---|---|
+| Reducir movimiento | `Juego.ajustes.reducirMovimiento` | Si es `true`, nada de temblores, balanceos ni destellos de adorno. Lo que se mueve porque es parte del juego (una plataforma que va y viene) sí se mueve. |
+| Controles | `Juego.ajustes.controles` | Usad `Juego.pulsa("saltar")` en vez de mirar `Juego.teclas.Space`: así funciona con las teclas que haya elegido la jugadora. |
+| Velocidad del juego | `Juego.ajustes.ritmo` | Nada: el `dt` que os llega ya va más lento. Usad siempre `dt` para mover cosas. |
+| Vidas | `Juego.ajustes.vidasPorNivel` | Nada: llamad a `Juego.morir()` y el motor se encarga. |
+| Subtítulos | `Juego.ajustes.subtitulos` | Nada: `Juego.sonido` ya los muestra. Si vuestro sonido significa algo nuevo, pasadle un subtítulo: `Juego.sonido("rebote", "¡Ñiec! (muelle)")`. |
+
+Por defecto, «reducir movimiento» sigue lo que pide el sistema
+(`prefers-reduced-motion`), y la jugadora lo puede cambiar a mano.
+
+```js
+dibujar(ctx, cosa, t, J) {
+  const balanceo = J.ajustes.reducirMovimiento ? 0 : Math.sin(t * 4) * 3;
+  ctx.fillRect(cosa.x, cosa.y + balanceo, cosa.w, cosa.h);
+},
+```
+
+### Avisos para el lector de pantalla
+
+`Juego.anunciar("texto")` hace que el lector de pantalla lo lea en voz alta
+sin mover el foco. El motor ya anuncia: nivel empezado, monedas, vida perdida,
+sin vidas, nivel superado y fin del juego. Usadlo para lo importante que pase en
+vuestra mecánica y que solo se vea (por ejemplo, «Se ha abierto la puerta»).
+Frases cortas, y no en cada fotograma.
 
 ## Probar solo vuestro nivel
 
