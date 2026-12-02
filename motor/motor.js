@@ -12,8 +12,12 @@
  *   Juego.sonido("salto")                          → efectos de sonido
  *   Juego.particulas(x, y, color, cantidad)        → explosión de partículas
  *   Juego.morir()  Juego.ganar()                   → acaba la vida o el nivel
+ *   Juego.anunciar("texto")                        → lo lee el lector de pantalla
+ *   Juego.pulsa("saltar")                          → ¿está pulsada esa acción?
  *
- * Eventos: "nivel", "salto", "aterrizar", "moneda", "muerte", "meta", "fotograma".
+ * Eventos: "nivel", "salto", "aterrizar", "moneda", "muerte", "meta",
+ * "sinVidas", "fotograma".
+ * Las opciones de accesibilidad (menú Opciones) están en motor/opciones.js.
  * La guía completa, con ejemplos, está en GUIA.md.
  */
 (function () {
@@ -49,11 +53,25 @@
       saltosExtra: 0, // pon 1 para doble salto
       coyote: 0.1, // segundos para saltar después de dejar el suelo
       memoriaSalto: 0.12, // segundos que se recuerda una pulsación de salto
+
+      // Opciones de accesibilidad: las cambia la jugadora en el menú Opciones
+      // (motor/opciones.js) y se guardan en el navegador. Consultadlas, no las
+      // cambiéis desde un nivel.
+      ritmo: 1, // velocidad del juego: 1 normal, 0.7 lenta, 0.5 muy lenta
+      vidasPorNivel: 0, // 0 = sin límite (nunca se acaba la partida)
+      reducirMovimiento: false, // true = nada de temblores, partículas ni paralaje
+      subtitulos: false, // true = texto en pantalla cuando suena algo
+      controles: {
+        izquierda: ["ArrowLeft", "KeyA"],
+        derecha: ["ArrowRight", "KeyD"],
+        saltar: ["Space", "ArrowUp", "KeyW"],
+      },
     },
-    estado: "titulo", // titulo · jugando · pausa · nivelSuperado · fin
+    estado: "titulo", // titulo · jugando · pausa · nivelSuperado · sinVidas · fin
     nivelActual: 0,
     monedas: 0,
     muertes: 0,
+    vidas: Infinity, // vidas que quedan en este nivel
     tiempo: 0,
     jugadora: null,
     cosas: [],
@@ -81,6 +99,41 @@
     (Juego.oyentes[evento] || []).forEach((fn) => fn(datos));
   };
 
+  // ¿Está pulsada alguna tecla de esta acción? ("izquierda", "derecha", "saltar")
+  Juego.pulsa = function (accion) {
+    return (Juego.ajustes.controles[accion] || []).some((codigo) => Juego.teclas[codigo]);
+  };
+
+  // --- Avisos para el lector de pantalla -----------------------------------
+
+  // Cada aviso es un párrafo nuevo en una zona "aria-live": así no se pisan
+  // dos avisos seguidos. Se borran solos al rato.
+  Juego.anunciar = function (texto) {
+    const zona = document.getElementById("avisos");
+    if (!zona || !texto) return;
+    const p = document.createElement("p");
+    p.textContent = texto;
+    zona.appendChild(p);
+    setTimeout(() => p.remove(), 6000);
+  };
+
+  // Las monedas se anuncian juntas para no llenar de avisos al lector
+  let monedasSinAnunciar = 0;
+  let temporizadorMonedas = null;
+  function anunciarMonedas(n) {
+    monedasSinAnunciar += n;
+    clearTimeout(temporizadorMonedas);
+    temporizadorMonedas = setTimeout(() => {
+      const cuantas = monedasSinAnunciar === 1 ? "Una moneda" : `${monedasSinAnunciar} monedas`;
+      Juego.anunciar(`${cuantas}. Llevas ${Juego.monedas}.`);
+      monedasSinAnunciar = 0;
+    }, 800);
+  }
+
+  function textoVidas(n) {
+    return n === 1 ? "1 vida" : `${n} vidas`;
+  }
+
   // --- Sonido (sin archivos: se fabrica con el navegador) -----------------
 
   let audio = null;
@@ -92,7 +145,18 @@
     rebote: [300, 1200, 0.18, "sine"],
     golpe: [180, 90, 0.12, "square"],
   };
-  Juego.sonido = function (nombre) {
+  // Lo que se lee en pantalla cuando suena algo (si los subtítulos están activos)
+  const SUBTITULOS = {
+    salto: "¡Boing! (salto)",
+    moneda: "¡Tilín! (moneda)",
+    muerte: "¡Ay! (te has caído)",
+    meta: "¡Tachán! (meta)",
+    rebote: "¡Bounce! (rebote)",
+    golpe: "¡Pum! (golpe)",
+  };
+  // Juego.sonido("nombre", "subtítulo opcional")
+  Juego.sonido = function (nombre, subtitulo) {
+    mostrarSubtitulo(subtitulo || SUBTITULOS[nombre] || nombre);
     try {
       audio = audio || new AudioContext();
       const [desde, hasta, dura, tipo] = SONIDOS[nombre] || SONIDOS.salto;
@@ -111,10 +175,33 @@
     }
   };
 
+  // Subtítulos: como mucho tres a la vez; cada uno dura poco más de un segundo
+  function mostrarSubtitulo(texto) {
+    const caja = document.getElementById("subtitulos");
+    if (!caja || !Juego.ajustes.subtitulos) return;
+    const ultimo = caja.lastElementChild;
+    if (ultimo && ultimo.dataset.texto === texto) {
+      // El mismo sonido otra vez: se suma en lugar de repetir la línea
+      ultimo.dataset.veces = Number(ultimo.dataset.veces) + 1;
+      ultimo.textContent = `${texto} ×${ultimo.dataset.veces}`;
+      clearTimeout(ultimo.temporizador);
+      ultimo.temporizador = setTimeout(() => ultimo.remove(), 1400);
+      return;
+    }
+    const linea = document.createElement("p");
+    linea.dataset.texto = texto;
+    linea.dataset.veces = 1;
+    linea.textContent = texto;
+    caja.appendChild(linea);
+    while (caja.children.length > 3) caja.firstElementChild.remove();
+    linea.temporizador = setTimeout(() => linea.remove(), 1400);
+  }
+
   // --- Partículas ------------------------------------------------------------
 
   const particulas = [];
   Juego.particulas = function (x, y, color, cantidad = 12) {
+    if (Juego.ajustes.reducirMovimiento) return; // con movimiento reducido, sin explosiones
     for (let i = 0; i < cantidad; i++) {
       const a = Math.random() * Math.PI * 2;
       const v = 80 + Math.random() * 220;
@@ -160,9 +247,13 @@
     });
     Juego.inicio = { x: inicio.x * T + 5, y: inicio.y * T + 4 };
     reaparecer();
+    Juego.vidas = Juego.ajustes.vidasPorNivel || Infinity;
     Juego.tiempoNivel = 0;
     Juego.estado = "jugando";
     actualizarPantallas();
+    lienzo.focus();
+    const vidas = Number.isFinite(Juego.vidas) ? ` Tienes ${textoVidas(Juego.vidas)}.` : "";
+    Juego.anunciar(`Nivel ${indice + 1} de ${Juego.niveles.length}: ${nivel.nombre}. ¡A jugar!${vidas}`);
     Juego.emitir("nivel", nivel);
   }
   Juego.cargarNivel = cargarNivel;
@@ -195,21 +286,42 @@
     Juego.sonido("muerte");
     Juego.particulas(j.x + j.w / 2, j.y + j.h / 2, Juego.tema.jugadora, 24);
     Juego.emitir("muerte", j);
+    Juego.vidas -= 1;
+    if (Juego.vidas <= 0) {
+      Juego.vidas = 0;
+      Juego.estado = "sinVidas";
+      actualizarPantallas();
+      Juego.anunciar("Te has quedado sin vidas. Fin de la partida. Puedes repetir el nivel.");
+      Juego.emitir("sinVidas", Juego.niveles[Juego.nivelActual]);
+      return;
+    }
     reaparecer();
     actualizarHud();
+    Juego.anunciar(
+      Number.isFinite(Juego.vidas)
+        ? `Has perdido una vida. ${Juego.vidas === 1 ? "Te queda" : "Te quedan"} ${textoVidas(Juego.vidas)}.`
+        : "Te has caído. Vuelves a intentarlo."
+    );
   };
 
   Juego.ganar = function () {
     if (Juego.estado !== "jugando") return;
+    const nivel = Juego.niveles[Juego.nivelActual];
     Juego.sonido("meta");
-    Juego.emitir("meta", Juego.niveles[Juego.nivelActual]);
+    Juego.emitir("meta", nivel);
     Juego.estado = Juego.nivelActual + 1 < Juego.niveles.length ? "nivelSuperado" : "fin";
     actualizarPantallas();
+    if (Juego.estado === "fin") {
+      Juego.anunciar(`¡${nivel.nombre} superado! ¡Lo has terminado todo! ${resumenPartida()}.`);
+    } else {
+      Juego.anunciar(`¡${nivel.nombre} superado! Siguiente: ${Juego.niveles[Juego.nivelActual + 1].nombre}.`);
+    }
   };
 
   Juego.sumarMonedas = function (n = 1) {
     Juego.monedas += n;
     actualizarHud();
+    anunciarMonedas(n);
   };
 
   Juego.saltar = function (fuerza) {
@@ -249,8 +361,8 @@
   function moverJugadora(dt) {
     const j = Juego.jugadora;
     const a = Juego.ajustes;
-    const izq = Juego.teclas.ArrowLeft || Juego.teclas.KeyA;
-    const der = Juego.teclas.ArrowRight || Juego.teclas.KeyD;
+    const izq = Juego.pulsa("izquierda");
+    const der = Juego.pulsa("derecha");
     const direccion = (der ? 1 : 0) - (izq ? 1 : 0);
 
     // Correr con aceleración y frenar con fricción
@@ -284,7 +396,7 @@
     }
 
     // Salto más corto si se suelta la tecla
-    const saltando = Juego.teclas.Space || Juego.teclas.ArrowUp || Juego.teclas.KeyW;
+    const saltando = Juego.pulsa("saltar");
     if (!saltando && j.vy < -200) j.vy += a.gravedad * 1.2 * dt;
 
     j.vy = Math.min(j.vy + a.gravedad * dt, 1400);
@@ -341,7 +453,8 @@
 
   let ultimo = performance.now();
   function bucle(ahora) {
-    const dt = Math.min(0.033, (ahora - ultimo) / 1000);
+    // El ritmo (opción «Velocidad del juego») frena todo por igual
+    const dt = Math.min(0.033, (ahora - ultimo) / 1000) * Juego.ajustes.ritmo;
     ultimo = ahora;
     if (Juego.estado === "jugando") actualizar(dt);
     actualizarParticulas(dt);
@@ -398,13 +511,15 @@
     ctx.fillStyle = cielo;
     ctx.fillRect(0, 0, ANCHO, ALTO);
 
-    // Montes al fondo, que se mueven más despacio (paralaje)
+    // Montes al fondo, que se mueven más despacio (paralaje).
+    // Con movimiento reducido se quedan quietos.
+    const paralaje = Juego.ajustes.reducirMovimiento ? 0 : 1;
     [0.2, 0.45].forEach((lento, i) => {
       ctx.fillStyle = tema.montes[i];
       ctx.beginPath();
       ctx.moveTo(0, ALTO);
       for (let x = 0; x <= ANCHO; x += 20) {
-        const mundo = x + Juego.camara.x * lento;
+        const mundo = x + Juego.camara.x * lento * paralaje;
         const alto = 120 + i * 60 + Math.sin(mundo / (160 - i * 50)) * (40 + i * 10) + Math.sin(mundo / 57) * 12;
         ctx.lineTo(x, ALTO - alto);
       }
@@ -472,8 +587,9 @@
     if (!j) return;
     const cx = j.x + j.w / 2;
     const base = j.y + j.h;
-    const ancho = j.w * (2 - j.estira) * 1.1;
-    const alto = j.h * j.estira;
+    const estira = Juego.ajustes.reducirMovimiento ? 1 : j.estira; // sin estirarse ni aplastarse
+    const ancho = j.w * (2 - estira) * 1.1;
+    const alto = j.h * estira;
     ctx.fillStyle = "rgba(0,0,0,0.15)";
     ctx.beginPath();
     ctx.ellipse(cx, base + 2, ancho / 2, 4, 0, 0, Math.PI * 2);
@@ -504,16 +620,28 @@
   }
   Juego.formatoTiempo = formatoTiempo;
 
+  function resumenPartida() {
+    return `${Juego.niveles.length} niveles · ${Juego.monedas} monedas · ${Juego.muertes} caídas · ${formatoTiempo(Juego.tiempo)}`;
+  }
+
   function actualizarHud() {
     const nivel = Juego.niveles[Juego.nivelActual];
     document.getElementById("hud-nivel").textContent = nivel ? nivel.nombre : "";
+    document.getElementById("hud-vidas").textContent = Number.isFinite(Juego.vidas) ? Juego.vidas : "∞";
     document.getElementById("hud-monedas").textContent = Juego.monedas;
     document.getElementById("hud-muertes").textContent = Juego.muertes;
     document.getElementById("hud-tiempo").textContent = formatoTiempo(Juego.tiempo);
   }
+  Juego.actualizarHud = actualizarHud;
 
   function actualizarPantallas() {
-    const pantallas = { titulo: "pantalla-titulo", pausa: "pantalla-pausa", nivelSuperado: "pantalla-nivel", fin: "pantalla-fin" };
+    const pantallas = {
+      titulo: "pantalla-titulo",
+      pausa: "pantalla-pausa",
+      nivelSuperado: "pantalla-nivel",
+      sinVidas: "pantalla-sinvidas",
+      fin: "pantalla-fin",
+    };
     Object.entries(pantallas).forEach(([estado, id]) => {
       document.getElementById(id).hidden = Juego.estado !== estado;
     });
@@ -523,8 +651,7 @@
       document.getElementById("nivel-siguiente-nombre").textContent = Juego.niveles[Juego.nivelActual + 1].nombre;
     }
     if (Juego.estado === "fin") {
-      document.getElementById("fin-resumen").textContent =
-        `${Juego.niveles.length} niveles · ${Juego.monedas} monedas · ${Juego.muertes} caídas · ${formatoTiempo(Juego.tiempo)}`;
+      document.getElementById("fin-resumen").textContent = resumenPartida();
     }
     const visible = document.querySelector(".pantalla:not([hidden]) button");
     if (visible) visible.focus();
@@ -534,11 +661,16 @@
   // --- Teclado --------------------------------------------------------------------
 
   addEventListener("keydown", (e) => {
-    if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code) && Juego.estado === "jugando") e.preventDefault();
+    if (Juego.opcionesAbiertas) return; // el menú Opciones usa el teclado para sí
+    const c = Juego.ajustes.controles;
+    const deJuego = ["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]
+      .concat(c.izquierda, c.derecha, c.saltar)
+      .includes(e.code);
+    if (deJuego && Juego.estado === "jugando") e.preventDefault();
     if (e.repeat) return;
     Juego.teclas[e.code] = true;
     if (Juego.estado === "jugando") {
-      if (["Space", "ArrowUp", "KeyW"].includes(e.code)) Juego.jugadora.memoriaSalto = Juego.ajustes.memoriaSalto;
+      if (c.saltar.includes(e.code)) Juego.jugadora.memoriaSalto = Juego.ajustes.memoriaSalto;
       if (e.code === "KeyR") Juego.morir();
       if (e.code === "Escape" || e.code === "KeyP") {
         Juego.estado = "pausa";
@@ -566,12 +698,35 @@
     actualizarPantallas();
     lienzo.focus();
   };
+  // Botón de la pausa: pasar al nivel siguiente sin completar este
+  Juego.saltarNivel = function () {
+    const nombre = Juego.niveles[Juego.nivelActual].nombre;
+    if (Juego.nivelActual + 1 < Juego.niveles.length) {
+      Juego.anunciar(`Has saltado ${nombre}.`);
+      cargarNivel(Juego.nivelActual + 1);
+    } else {
+      Juego.estado = "fin";
+      actualizarPantallas();
+      Juego.anunciar(`Has saltado ${nombre}. ¡Lo has terminado todo! ${resumenPartida()}.`);
+    }
+  };
+  Juego.repetirNivel = function () {
+    cargarNivel(Juego.nivelActual);
+  };
+  Juego.volverAlTitulo = function () {
+    Juego.estado = "titulo";
+    actualizarPantallas();
+  };
 
   Juego.arrancar = function () {
-    document.getElementById("boton-empezar").addEventListener("click", Juego.empezar);
-    document.getElementById("boton-siguiente").addEventListener("click", Juego.siguienteNivel);
-    document.getElementById("boton-continuar").addEventListener("click", Juego.continuar);
-    document.getElementById("boton-otra").addEventListener("click", Juego.empezar);
+    const alPulsar = (id, fn) => document.getElementById(id).addEventListener("click", fn);
+    alPulsar("boton-empezar", Juego.empezar);
+    alPulsar("boton-siguiente", Juego.siguienteNivel);
+    alPulsar("boton-continuar", Juego.continuar);
+    alPulsar("boton-saltar-nivel", Juego.saltarNivel);
+    alPulsar("boton-otra", Juego.empezar);
+    alPulsar("boton-repetir", Juego.repetirNivel);
+    alPulsar("boton-titulo", Juego.volverAlTitulo);
     document.getElementById("lista-niveles").textContent = Juego.niveles.map((n) => n.nombre).join(" · ");
     if (Juego.niveles.length && location.hash.startsWith("#nivel=")) {
       cargarNivel(Math.min(Juego.niveles.length - 1, parseInt(location.hash.slice(7), 10) - 1));

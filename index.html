@@ -11,23 +11,38 @@
       <canvas id="lienzo" width="960" height="540" tabindex="0" aria-label="Pantalla del juego"></canvas>
 
       <div id="hud" class="hud" hidden>
-        <span>🗺️ <b id="hud-nivel"></b></span>
-        <span>🪙 <b id="hud-monedas">0</b></span>
-        <span>💀 <b id="hud-muertes">0</b></span>
-        <span>⏱️ <b id="hud-tiempo">0:00</b></span>
+        <span><span aria-hidden="true">🗺️</span><span class="solo-lector">Nivel:</span> <b id="hud-nivel"></b></span>
+        <span><span aria-hidden="true">❤️</span><span class="solo-lector">Vidas:</span> <b id="hud-vidas">∞</b></span>
+        <span><span aria-hidden="true">🪙</span><span class="solo-lector">Monedas:</span> <b id="hud-monedas">0</b></span>
+        <span><span aria-hidden="true">💀</span><span class="solo-lector">Caídas:</span> <b id="hud-muertes">0</b></span>
+        <span><span aria-hidden="true">⏱️</span><span class="solo-lector">Tiempo:</span> <b id="hud-tiempo">0:00</b></span>
       </div>
+
+      <!-- Subtítulos de sonido (solo se ven; el lector de pantalla ya recibe los avisos) -->
+      <div id="subtitulos" class="subtitulos" aria-hidden="true"></div>
 
       <section id="pantalla-titulo" class="pantalla">
         <h1>Brinco</h1>
         <p class="lema">El plataformas que ha construido toda la clase</p>
         <p class="niveles">Niveles: <span id="lista-niveles"></span></p>
         <button type="button" id="boton-empezar">Jugar</button>
-        <p class="ayuda">← → o A D para moverte · Espacio para saltar · R para reintentar · Esc para pausar</p>
+        <button type="button" class="secundario abrir-opciones">Opciones</button>
+        <p class="ayuda" id="ayuda-controles">← → o A D para moverte · Espacio para saltar · R para reintentar · Esc para pausar</p>
       </section>
 
       <section id="pantalla-pausa" class="pantalla" hidden>
         <h2>Pausa</h2>
         <button type="button" id="boton-continuar">Seguir jugando</button>
+        <button type="button" class="secundario abrir-opciones">Opciones</button>
+        <button type="button" class="secundario" id="boton-saltar-nivel">Saltar este nivel</button>
+      </section>
+
+      <section id="pantalla-sinvidas" class="pantalla" hidden>
+        <h2>Te has quedado sin vidas</h2>
+        <p>Puedes repetir el nivel. En Opciones puedes elegir más vidas o jugar sin límite.</p>
+        <button type="button" id="boton-repetir">Repetir el nivel</button>
+        <button type="button" class="secundario abrir-opciones">Opciones</button>
+        <button type="button" class="secundario" id="boton-titulo">Volver al inicio</button>
       </section>
 
       <section id="pantalla-nivel" class="pantalla" hidden>
@@ -43,8 +58,73 @@
       </section>
     </main>
 
+    <!-- Avisos para el lector de pantalla: los escribe Juego.anunciar(texto) -->
+    <div id="avisos" class="solo-lector" aria-live="polite"></div>
+
+    <!-- Menú de Opciones de accesibilidad (lo maneja motor/opciones.js) -->
+    <dialog id="opciones" class="opciones" aria-labelledby="opciones-titulo">
+      <h2 id="opciones-titulo">Opciones</h2>
+      <p class="pista">Los cambios se aplican al momento y se guardan en este navegador.</p>
+
+      <fieldset>
+        <legend>Controles</legend>
+        <div class="fila-control">
+          <span>Ir a la izquierda: <b id="tecla-izquierda"></b></span>
+          <button type="button" class="secundario" data-cambiar="izquierda" aria-describedby="tecla-izquierda">
+            <span class="texto">Cambiar tecla</span><span class="solo-lector"> para ir a la izquierda</span>
+          </button>
+        </div>
+        <div class="fila-control">
+          <span>Ir a la derecha: <b id="tecla-derecha"></b></span>
+          <button type="button" class="secundario" data-cambiar="derecha" aria-describedby="tecla-derecha">
+            <span class="texto">Cambiar tecla</span><span class="solo-lector"> para ir a la derecha</span>
+          </button>
+        </div>
+        <div class="fila-control">
+          <span>Saltar: <b id="tecla-saltar"></b></span>
+          <button type="button" class="secundario" data-cambiar="saltar" aria-describedby="tecla-saltar">
+            <span class="texto">Cambiar tecla</span><span class="solo-lector"> para saltar</span>
+          </button>
+        </div>
+        <p id="controles-estado" class="estado" role="status"></p>
+        <button type="button" class="secundario" id="restaurar-controles">Volver a los controles de siempre</button>
+      </fieldset>
+
+      <fieldset>
+        <legend>Velocidad del juego</legend>
+        <label><input type="radio" name="ritmo" value="1" /> Normal</label>
+        <label><input type="radio" name="ritmo" value="0.7" /> Lenta (70 %)</label>
+        <label><input type="radio" name="ritmo" value="0.5" /> Muy lenta (50 %)</label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Vidas</legend>
+        <label><input type="radio" name="vidas" value="0" /> Sin límite: la partida nunca se acaba</label>
+        <label><input type="radio" name="vidas" value="5" /> 5 vidas por nivel</label>
+        <label><input type="radio" name="vidas" value="3" /> 3 vidas por nivel (reto)</label>
+        <p class="pista">Si te quedas sin vidas, puedes repetir el nivel. Para pasar al siguiente sin terminarlo, usa «Saltar este nivel» en la pausa.</p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Movimiento y sonido</legend>
+        <label><input type="checkbox" id="opcion-movimiento" aria-describedby="pista-movimiento" /> Reducir movimiento</label>
+        <p class="pista" id="pista-movimiento">
+          Quita las partículas, el fondo que se desplaza y lo que tiembla o se balancea.
+          <span id="pista-movimiento-sistema"></span>
+        </p>
+        <label><input type="checkbox" id="opcion-subtitulos" aria-describedby="pista-subtitulos" /> Subtítulos de sonido</label>
+        <p class="pista" id="pista-subtitulos">Muestra un texto corto abajo cuando suena algo.</p>
+      </fieldset>
+
+      <div class="opciones-botones">
+        <button type="button" class="secundario" id="restaurar-opciones">Restaurar todo</button>
+        <button type="button" id="cerrar-opciones">Listo</button>
+      </div>
+    </dialog>
+
     <!-- 1. El motor -->
     <script src="motor/motor.js"></script>
+    <script src="motor/opciones.js"></script>
     <script src="motor/elementos.js"></script>
 
     <!-- 2. Las mecánicas: un archivo por mecánica en mecanicas/. Añade aquí la tuya. -->
